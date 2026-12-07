@@ -34,6 +34,7 @@ class UiTest {
     private val hour = 3_600_000L
 
     @Before fun seed() {
+        SettingsStore.update(ctx) { it.copy(lang = Lang.PT) }
         val now = System.currentTimeMillis()
         Store.update(ctx) {
             listOf(
@@ -48,7 +49,7 @@ class UiTest {
     }
 
     private fun setApp() = compose.setContent {
-        LembretesTheme { ReminderApp(focus = null, newTick = 0, onFocusConsumed = {}) }
+        LembretesTheme(SettingsStore.current(ctx)) { ReminderApp(focus = null, onFocusConsumed = {}) }
     }
 
     @Test fun deckGesturesAndEditor() {

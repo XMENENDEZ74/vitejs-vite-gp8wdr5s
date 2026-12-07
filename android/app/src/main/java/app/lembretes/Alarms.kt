@@ -57,8 +57,8 @@ object Notifier {
     private const val CHANNEL = "lembretes"
 
     fun ensureChannel(ctx: Context) {
-        val ch = NotificationChannel(CHANNEL, "Lembretes", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Aviso na hora marcada de cada lembrete"
+        val name = strings(SettingsStore.current(ctx).lang).channelName
+        val ch = NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_HIGH).apply {
             enableVibration(true)
         }
         ctx.getSystemService(NotificationManager::class.java)?.createNotificationChannel(ch)
@@ -75,6 +75,9 @@ object Notifier {
             ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
         ensureChannel(ctx)
+        val prefs = SettingsStore.current(ctx)
+        val s = strings(prefs.lang)
+        val body = r.notes.ifBlank { s.notifDefault }
         val open = PendingIntent.getActivity(
             ctx, 0, openAppIntent(ctx, r.id), PendingIntent.FLAG_UPDATE_CURRENT or IMMUTABLE,
         )
@@ -89,15 +92,15 @@ object Notifier {
         val icon = Icon.createWithResource(ctx, R.drawable.ic_bell)
         val n = Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_bell)
-            .setColor(0xFF4F46E5.toInt())
+            .setColor(prefs.accent.color.toInt())
             .setContentTitle(r.title)
-            .setContentText(r.notes.ifBlank { "Hora do seu lembrete!" })
-            .setStyle(Notification.BigTextStyle().bigText(r.notes.ifBlank { "Hora do seu lembrete!" }))
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
             .setCategory(Notification.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(icon, "✓ Feito", action(ACTION_DONE)).build())
-            .addAction(Notification.Action.Builder(icon, "+10 min", action(ACTION_SNOOZE)).build())
+            .addAction(Notification.Action.Builder(icon, "✓ ${s.done}", action(ACTION_DONE)).build())
+            .addAction(Notification.Action.Builder(icon, "+${s.duration(prefs.snoozeMin)}", action(ACTION_SNOOZE)).build())
             .build()
         ctx.getSystemService(NotificationManager::class.java)?.notify(r.id.hashCode(), n)
     }
@@ -118,14 +121,14 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 }
 
-/** Botões "Feito" e "+10 min" da notificação. */
+/** Botões "Feito" e "+tempo de adiar" da notificação. */
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val id = intent.getStringExtra(EXTRA_ID) ?: return
         Notifier.cancel(ctx, id)
         val job = when (intent.action) {
             ACTION_DONE -> Store.update(ctx) { it.complete(id) }
-            ACTION_SNOOZE -> Store.update(ctx) { it.snooze(id, 10) }
+            ACTION_SNOOZE -> Store.update(ctx) { it.snooze(id, SettingsStore.current(ctx).snoozeMin) }
             else -> return
         }
         val pr = goAsync()

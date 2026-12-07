@@ -42,9 +42,29 @@ class ModelTest {
     }
 
     @Test fun dueLabels() {
-        assertTrue(formatDue(now + hour, now).startsWith("Hoje, 11:00"))
-        assertTrue(formatDue(now + 24 * hour, now).startsWith("Amanhã"))
-        assertTrue(formatDue(now - 24 * hour, now).startsWith("Ontem"))
+        assertTrue(formatDue(now + hour, now, strings(Lang.PT)).startsWith("Hoje, 11:00"))
+        assertTrue(formatDue(now + 24 * hour, now, strings(Lang.PT)).startsWith("Amanhã"))
+        assertTrue(formatDue(now - 24 * hour, now, strings(Lang.PT)).startsWith("Ontem"))
+    }
+
+    @Test fun dueLabelsInOtherLanguages() {
+        assertTrue(formatDue(now + 24 * hour, now, strings(Lang.EN)).startsWith("Tomorrow"))
+        assertTrue(formatDue(now + 24 * hour, now, strings(Lang.ES)).startsWith("Mañana"))
+    }
+
+    @Test fun todayCardsUseChosenColor() {
+        assertEquals(Accent.GREEN.color, toneColors(Tone.TODAY, false, Accent.GREEN).second)
+        assertEquals(0xFFFFFFFF, lighten(0xFF000000, 1f))
+    }
+
+    @Test fun allLanguagesHaveEveryOption() {
+        Lang.entries.map(::strings).forEach { s ->
+            assertEquals(Repeat.entries.size, s.repeatNames.size)
+            assertEquals(Tone.entries.size, s.toneNames.size)
+            assertEquals(Accent.entries.size, s.accentNames.size)
+            assertEquals(ThemeMode.entries.size, s.themeNames.size)
+            assertEquals(WidgetBg.entries.size, s.widgetBgNames.size)
+        }
     }
 
     @Test fun datePickerRoundTrip() {

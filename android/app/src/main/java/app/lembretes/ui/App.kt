@@ -3,9 +3,12 @@ package app.lembretes.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -97,8 +101,10 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 @Composable
-fun ReminderApp(focus: String?, newTick: Int, onFocusConsumed: () -> Unit) {
+fun ReminderApp(focus: String?, onFocusConsumed: () -> Unit) {
     val ctx = LocalContext.current
+    val s = LocalStr.current
+    val prefs = LocalPrefs.current
     val all by Store.flow(ctx).collectAsState()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -111,13 +117,14 @@ fun ReminderApp(focus: String?, newTick: Int, onFocusConsumed: () -> Unit) {
     var editing by remember { mutableStateOf<Reminder?>(null) } // id vazio = novo lembrete
     var openId by remember { mutableStateOf<String?>(null) }
     var showDone by rememberSaveable { mutableStateOf(false) }
+    var inSettings by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(newTick) { if (newTick > 0) editing = Reminder(id = "", title = "") }
     LaunchedEffect(focus) {
         if (focus != null) {
             openId = focus
+            inSettings = false
             onFocusConsumed()
         }
     }
@@ -137,7 +144,7 @@ fun ReminderApp(focus: String?, newTick: Int, onFocusConsumed: () -> Unit) {
         Store.update(ctx, change)
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            val res = snackbar.showSnackbar(message, actionLabel = "Desfazer", duration = SnackbarDuration.Short)
+            val res = snackbar.showSnackbar(message, actionLabel = s.undo, duration = SnackbarDuration.Short)
             if (res == SnackbarResult.ActionPerformed) Store.update(ctx) { snapshot }
         }
     }
@@ -146,6 +153,11 @@ fun ReminderApp(focus: String?, newTick: Int, onFocusConsumed: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { pad ->
+        if (inSettings) {
+            BackHandler { inSettings = false }
+            Box(Modifier.fillMaxSize().padding(pad)) { SettingsScreen(onBack = { inSettings = false }) }
+            return@Scaffold
+        }
         Column(
             Modifier
                 .fillMaxSize()
@@ -158,16 +170,20 @@ fun ReminderApp(focus: String?, newTick: Int, onFocusConsumed: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Lembretes", fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                    Text(s.appName, fontSize = 32.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        when (deck.size) {
-                            0 -> "Nada pendente 🎉"
-                            1 -> "1 pendente"
-                            else -> "${deck.size} pendentes"
-                        },
+                        if (deck.isEmpty()) s.nothingPending else s.pending(deck.size),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                IconButton(
+                    onClick = { inSettings = true },
+                    modifier = Modifier.size(46.dp).clip(CircleShape)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                ) {
+                    Icon(Icons.Filled.Settings, s.settings)
+                }
+                Spacer(Modifier.width(8.dp))
                 Button(
                     onClick = { editing = Reminder(id = "", title = "") },
                     contentPadding = PaddingValues(start = 14.dp, end = 18.dp),
@@ -175,7 +191,7 @@ fun ReminderApp(focus: String?, newTick: Int, onFocusConsumed: () -> Unit) {
                 ) {
                     Icon(Icons.Filled.Add, null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Novo", fontWeight = FontWeight.SemiBold)
+                    Text(s.newBtn, fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -183,7 +199,7 @@ fun ReminderApp(focus: String?, newTick: Int, onFocusConsumed: () -> Unit) {
 
             if (deck.isNotEmpty()) {
                 Text(
-                    "Arraste → para concluir · ← para adiar 1h · toque para abrir · segure e puxe ↓ para ver o de trás",
+                    s.hint(s.duration(prefs.snoozeMin)),
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp, bottom = 14.dp),
@@ -193,10 +209,13 @@ fun ReminderApp(focus: String?, newTick: Int, onFocusConsumed: () -> Unit) {
                     now = now,
                     openId = openId,
                     onOpenChange = { openId = it },
-                    onDone = { id -> Notifier.cancel(ctx, id); act("Concluído") { it.complete(id) } },
-                    onSnooze = { id -> Notifier.cancel(ctx, id); act("Adiado 1 hora") { it.snooze(id, 60) } },
+                    onDone = { id -> Notifier.cancel(ctx, id); act(s.doneMsg) { it.complete(id) } },
+                    onSnooze = { id ->
+                        Notifier.cancel(ctx, id)
+                        act(s.snoozedMsg(s.duration(prefs.snoozeMin))) { it.snooze(id, prefs.snoozeMin) }
+                    },
                     onEdit = { id -> editing = all.find { it.id == id } },
-                    onDelete = { id -> Notifier.cancel(ctx, id); act("Apagado") { l -> l.filterNot { it.id == id } } },
+                    onDelete = { id -> Notifier.cancel(ctx, id); act(s.deletedMsg) { l -> l.filterNot { it.id == id } } },
                 )
             }
 
@@ -204,12 +223,12 @@ fun ReminderApp(focus: String?, newTick: Int, onFocusConsumed: () -> Unit) {
                 Spacer(Modifier.height(20.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { showDone = !showDone }) {
-                        Text("${if (showDone) "Esconder" else "Mostrar"} concluídos (${done.size})")
+                        Text(if (showDone) s.hideDone(done.size) else s.showDone(done.size))
                     }
                     Spacer(Modifier.weight(1f))
                     if (showDone) {
-                        TextButton(onClick = { act("Concluídos apagados") { l -> l.filterNot { it.done } } }) {
-                            Text("Limpar", color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = { act(s.clearedMsg) { l -> l.filterNot { it.done } } }) {
+                            Text(s.clear, color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -222,7 +241,7 @@ fun ReminderApp(focus: String?, newTick: Int, onFocusConsumed: () -> Unit) {
                                         Store.update(ctx) { l -> l.map { if (it.id == r.id) it.copy(done = false) else it } }
                                     }) {
                                         Icon(
-                                            Icons.Filled.Check, "Reabrir", tint = MaterialTheme.colorScheme.onPrimary,
+                                            Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.onPrimary,
                                             modifier = Modifier.size(24.dp).clip(CircleShape)
                                                 .background(MaterialTheme.colorScheme.primary).padding(3.dp),
                                         )
@@ -235,8 +254,8 @@ fun ReminderApp(focus: String?, newTick: Int, onFocusConsumed: () -> Unit) {
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    IconButton(onClick = { act("Apagado") { l -> l.filterNot { it.id == r.id } } }) {
-                                        Icon(Icons.Filled.Delete, "Apagar", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    IconButton(onClick = { act(s.deletedMsg) { l -> l.filterNot { it.id == r.id } } }) {
+                                        Icon(Icons.Filled.Delete, s.delete, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -268,154 +287,14 @@ fun ReminderApp(focus: String?, newTick: Int, onFocusConsumed: () -> Unit) {
 
 @Composable
 private fun EmptyState() {
+    val s = LocalStr.current
     Column(
         Modifier.fillMaxWidth().padding(vertical = 64.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(Icons.Filled.Notifications, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp))
-        Text("Nenhum lembrete ainda.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Toque em + Novo para criar o primeiro.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(s.emptyTitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(s.emptyHint, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun EditorSheet(initial: Reminder, isNew: Boolean, onDismiss: () -> Unit, onSave: (Reminder) -> Unit) {
-    var title by remember { mutableStateOf(initial.title) }
-    var notes by remember { mutableStateOf(initial.notes) }
-    var due by remember { mutableStateOf(initial.due) }
-    var repeat by remember { mutableStateOf(initial.repeat) }
-    var pickDate by remember { mutableStateOf(false) }
-    var pickTime by remember { mutableStateOf(false) }
-    val now = remember { System.currentTimeMillis() }
-    val focus = remember { FocusRequester() }
-    val base = due ?: nextFullHour(now)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
-                .imePadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(if (isNew) "Novo lembrete" else "Editar lembrete", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                placeholder = { Text("Do que você quer lembrar?") },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            )
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                placeholder = { Text("Detalhes (opcional)") },
-                minLines = 2,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Label("Quando?")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                quickTimes(now).forEach { (label, ts) ->
-                    FilterChip(selected = due == ts, onClick = { due = ts }, label = { Text(label) })
-                }
-                FilterChip(
-                    selected = due == null,
-                    onClick = { due = null; repeat = Repeat.NONE },
-                    label = { Text("Sem data") },
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.DateRange, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(due?.let { formatDate(it) } ?: "Escolher dia", maxLines = 1)
-                }
-                OutlinedButton(onClick = { pickTime = true }, modifier = Modifier.weight(1f)) {
-                    Text(due?.let { formatTime(it) } ?: "Escolher hora", maxLines = 1)
-                }
-            }
-
-            if (due != null) {
-                Label("Repetir")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Repeat.entries.forEach { opt ->
-                        FilterChip(selected = repeat == opt, onClick = { repeat = opt }, label = { Text(opt.label) })
-                    }
-                }
-            }
-
-            Button(
-                onClick = {
-                    onSave(
-                        initial.copy(
-                            title = title.trim(),
-                            notes = notes.trim(),
-                            due = due,
-                            repeat = if (due == null) Repeat.NONE else repeat,
-                        )
-                    )
-                },
-                enabled = title.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().height(52.dp).padding(top = 4.dp),
-            ) {
-                Text(if (isNew) "Criar lembrete" else "Salvar", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        if (isNew) {
-            delay(350)
-            runCatching { focus.requestFocus() }
-        }
-    }
-
-    if (pickDate) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = localDateAsUtc(base))
-        DatePickerDialog(
-            onDismissRequest = { pickDate = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { due = withDate(base, it) }
-                    pickDate = false
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { pickDate = false }) { Text("Cancelar") } },
-        ) { DatePicker(state) }
-    }
-
-    if (pickTime) {
-        val state = rememberTimePickerState(initialHour = hourOf(base), initialMinute = minuteOf(base), is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { pickTime = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    due = withTime(base, state.hour, state.minute)
-                    pickTime = false
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { pickTime = false }) { Text("Cancelar") } },
-            text = { TimePicker(state) },
-        )
-    }
-}
-
-@Composable
-private fun Label(text: String) {
-    Text(
-        text,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 4.dp),
-    )
 }

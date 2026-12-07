@@ -27,6 +27,15 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".QuickAddActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="app.lembretes.quickadd"
+            android:theme="@style/Theme.Lembretes.Transparent"
+            android:windowSoftInputMode="adjustResize" />
+
         <receiver
             android:name=".LembretesWidgetReceiver"
             android:exported="true"

@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Reminders</string>
+    <string name="widget_desc">Your reminders as cards, right on your home screen</string>
+</resources>

@@ -3,18 +3,13 @@ package app.lembretes
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
-import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
 import kotlin.math.roundToInt
 
-enum class Repeat(val label: String) {
-    NONE("Não repete"), DAILY("Todo dia"), WEEKLY("Toda semana"), MONTHLY("Todo mês")
-}
+enum class Repeat { NONE, DAILY, WEEKLY, MONTHLY }
 
-enum class Tone(val label: String) {
-    OVERDUE("Atrasado"), TODAY("Hoje"), UPCOMING("Próximo"), NODATE("Sem data")
-}
+enum class Tone { OVERDUE, TODAY, UPCOMING, NODATE }
 
 data class Reminder(
     val id: String = UUID.randomUUID().toString(),
@@ -26,7 +21,6 @@ data class Reminder(
     val createdAt: Long = System.currentTimeMillis(),
 )
 
-val PT_BR: Locale = Locale.forLanguageTag("pt-BR")
 private const val DAY_MS = 86_400_000L
 
 private fun cal(ts: Long) = Calendar.getInstance().apply { timeInMillis = ts }
@@ -56,18 +50,19 @@ fun deckOrder(all: List<Reminder>, now: Long): List<Reminder> {
     return noDate + dated
 }
 
-fun formatTime(ts: Long): String = SimpleDateFormat("HH:mm", PT_BR).format(Date(ts))
+fun formatTime(ts: Long, s: Str): String =
+    SimpleDateFormat(if (s.is24h) "HH:mm" else "h:mm a", s.locale).format(Date(ts))
 
-fun formatDate(ts: Long): String = SimpleDateFormat("EEE, d 'de' MMM", PT_BR).format(Date(ts))
+fun formatDate(ts: Long, s: Str): String = SimpleDateFormat(s.datePattern, s.locale).format(Date(ts))
 
-fun formatDue(ts: Long, now: Long): String {
+fun formatDue(ts: Long, now: Long, s: Str): String {
     val diff = ((startOfDay(ts) - startOfDay(now)) / DAY_MS.toDouble()).roundToInt()
-    val time = formatTime(ts)
+    val time = formatTime(ts, s)
     return when (diff) {
-        0 -> "Hoje, $time"
-        1 -> "Amanhã, $time"
-        -1 -> "Ontem, $time"
-        else -> "${formatDate(ts)}, $time"
+        0 -> "${s.today}, $time"
+        1 -> "${s.tomorrow}, $time"
+        -1 -> "${s.yesterday}, $time"
+        else -> "${formatDate(ts, s)}, $time"
     }
 }
 
@@ -99,14 +94,14 @@ fun List<Reminder>.snooze(id: String, minutes: Int): List<Reminder> {
     return map { if (it.id == id) it.copy(due = due) else it }
 }
 
-fun quickTimes(now: Long): List<Pair<String, Long>> {
+fun quickTimes(now: Long, s: Str): List<Pair<String, Long>> {
     val inOneHour = cal(now + 3_600_000L).apply { set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
     val tonight = cal(startOfDay(now)).apply { set(Calendar.HOUR_OF_DAY, 19) }.timeInMillis
     val tomorrow9 = cal(startOfTomorrow(now)).apply { set(Calendar.HOUR_OF_DAY, 9) }.timeInMillis
     return buildList {
-        add("Em 1 hora" to inOneHour)
-        if (tonight > now) add("Hoje 19h" to tonight)
-        add("Amanhã 9h" to tomorrow9)
+        add(s.inOneHour to inOneHour)
+        if (tonight > now) add(s.tonight to tonight)
+        add(s.tomorrow9 to tomorrow9)
     }
 }
 
@@ -139,10 +134,14 @@ fun withTime(base: Long, hour: Int, minute: Int): Long = cal(base).apply {
 fun hourOf(ts: Long) = cal(ts).get(Calendar.HOUR_OF_DAY)
 fun minuteOf(ts: Long) = cal(ts).get(Calendar.MINUTE)
 
-/** Cores dos cartões (claro → escuro), alternando o tom para separar cartões vizinhos. */
-fun toneColors(t: Tone, alt: Boolean): Pair<Long, Long> = when (t) {
+/**
+ * Cores dos cartões (claro → escuro), alternando o tom para separar cartões vizinhos.
+ * Os cartões de "Hoje" usam a cor escolhida nas configurações.
+ */
+fun toneColors(t: Tone, alt: Boolean, accent: Accent): Pair<Long, Long> = when (t) {
     Tone.OVERDUE -> if (alt) 0xFFF25F5F to 0xFFD42A2A else 0xFFEF4444 to 0xFFC81E1E
-    Tone.TODAY -> if (alt) 0xFF7069F5 to 0xFF5045D8 else 0xFF5B52F0 to 0xFF4338CA
+    Tone.TODAY -> if (alt) lighten(accent.color, 0.24f) to lighten(accent.color, 0.08f)
+        else lighten(accent.color, 0.14f) to accent.color
     Tone.UPCOMING -> if (alt) 0xFF1FB8A6 to 0xFF0F8F8A else 0xFF0EA5A4 to 0xFF0B7F86
     Tone.NODATE -> if (alt) 0xFF75839A to 0xFF52627A else 0xFF64748B to 0xFF475569
 }

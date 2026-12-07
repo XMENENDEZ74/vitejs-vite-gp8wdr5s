@@ -184,8 +184,10 @@ private fun SwipeCard(
     val pullBy by rememberUpdatedState(onPull)
     val release by rememberUpdatedState(onRelease)
 
+    val s = LocalStr.current
+    val prefs = LocalPrefs.current
     val tone = toneOf(r, now)
-    val (c1, c2) = toneColors(tone, index % 2 == 1)
+    val (c1, c2) = toneColors(tone, index % 2 == 1, prefs.accent)
     val scale by animateFloatAsState(if (held) 1.03f else 1f, label = "scale")
 
     Box(modifier.fillMaxWidth()) {
@@ -207,9 +209,9 @@ private fun SwipeCard(
                     if (doneSide) {
                         Icon(Icons.Filled.Check, null, tint = Color.White)
                         Spacer(Modifier.width(6.dp))
-                        Text("Feito", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(s.done, color = Color.White, fontWeight = FontWeight.SemiBold)
                     } else {
-                        Text("Adiar 1h", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(s.snooze(s.duration(prefs.snoozeMin)), color = Color.White, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.width(6.dp))
                         Icon(Icons.Filled.Notifications, null, tint = Color.White)
                     }
@@ -292,7 +294,7 @@ private fun SwipeCard(
                 if (!open && r.due != null) {
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        formatDue(r.due, now),
+                        formatDue(r.due, now, s),
                         color = Color.White,
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -308,7 +310,7 @@ private fun SwipeCard(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    tone.label,
+                    s.tone(tone),
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -320,18 +322,18 @@ private fun SwipeCard(
                 if (r.notes.isNotBlank()) Text(r.notes, color = Color(0xEBFFFFFF), fontSize = 15.sp)
                 if (r.due != null || r.repeat != Repeat.NONE) {
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        r.due?.let { Meta(Icons.Filled.DateRange, formatDue(it, now)) }
-                        if (r.repeat != Repeat.NONE) Meta(Icons.Filled.Refresh, r.repeat.label)
+                        r.due?.let { Meta(Icons.Filled.DateRange, formatDue(it, now, s)) }
+                        if (r.repeat != Repeat.NONE) Meta(Icons.Filled.Refresh, s.repeat(r.repeat))
                     }
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    CardButton("Editar", Icons.Filled.Edit, solid = false, onClick = onEdit)
-                    CardButton("Apagar", Icons.Filled.Delete, solid = false, onClick = onDelete)
+                    CardButton(s.edit, Icons.Filled.Edit, solid = false, onClick = onEdit)
+                    CardButton(s.delete, Icons.Filled.Delete, solid = false, onClick = onDelete)
                     Spacer(Modifier.weight(1f))
-                    CardButton("Feito", Icons.Filled.Check, solid = true, onClick = onDone)
+                    CardButton(s.done, Icons.Filled.Check, solid = true, onClick = onDone)
                 }
             }
         }

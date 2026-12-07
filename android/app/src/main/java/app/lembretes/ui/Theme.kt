@@ -5,29 +5,50 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import app.lembretes.Lang
+import app.lembretes.Prefs
+import app.lembretes.Str
+import app.lembretes.ThemeMode
+import app.lembretes.lighten
+import app.lembretes.strings
 
-private val Light = lightColorScheme(
-    primary = Color(0xFF4F46E5),
-    onPrimary = Color.White,
-    background = Color(0xFFF4F5F9),
-    surface = Color.White,
-    surfaceContainerLow = Color.White,
-    onSurfaceVariant = Color(0xFF6B6F7B),
-    error = Color(0xFFDC2626),
-)
-
-private val Dark = darkColorScheme(
-    primary = Color(0xFF8B85FF),
-    onPrimary = Color(0xFF14123A),
-    background = Color(0xFF121317),
-    surface = Color(0xFF1C1D23),
-    surfaceContainerLow = Color(0xFF1C1D23),
-    onSurfaceVariant = Color(0xFF979BAB),
-    error = Color(0xFFF87171),
-)
+/** Textos no idioma escolhido e configurações atuais, disponíveis para todas as telas. */
+val LocalStr = staticCompositionLocalOf { strings(Lang.PT) }
+val LocalPrefs = staticCompositionLocalOf { Prefs() }
 
 @Composable
-fun LembretesTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
+fun LembretesTheme(prefs: Prefs, content: @Composable () -> Unit) {
+    val dark = when (prefs.theme) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    val accent = prefs.accent.color
+    val scheme = if (dark) {
+        darkColorScheme(
+            primary = Color(lighten(accent, 0.35f)),
+            onPrimary = Color(0xFF111111),
+            background = Color(0xFF121317),
+            surface = Color(0xFF1C1D23),
+            surfaceContainerLow = Color(0xFF1C1D23),
+            onSurfaceVariant = Color(0xFF979BAB),
+            error = Color(0xFFF87171),
+        )
+    } else {
+        lightColorScheme(
+            primary = Color(accent),
+            onPrimary = Color.White,
+            background = Color(0xFFF4F5F9),
+            surface = Color.White,
+            surfaceContainerLow = Color.White,
+            onSurfaceVariant = Color(0xFF6B6F7B),
+            error = Color(0xFFDC2626),
+        )
+    }
+    CompositionLocalProvider(LocalStr provides strings(prefs.lang), LocalPrefs provides prefs) {
+        MaterialTheme(colorScheme = scheme, content = content)
+    }
 }

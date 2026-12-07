@@ -5,12 +5,17 @@ cartões sobrepostos, com o título de cada um sempre à mostra.
 
 ## O que tem
 
-- **Widget**: pilha de cartões com o mais urgente na frente. O cartão da frente tem os botões
-  **✓ Feito** e **Adiar 1h**. Tocar num cartão abre o app nele, e o **+** cria um lembrete novo.
-  O número de cartões se ajusta ao tamanho do widget.
-- **App**: os mesmos cartões. Arrastar → conclui, arrastar ← adia 1h, tocar abre o cartão,
+- **Widget que funciona sozinho na tela inicial**: pilha de cartões com o mais urgente na frente.
+  Tocar num cartão traz ele para a frente, e tocar de novo volta ao normal. O cartão aberto tem
+  **✓ Feito** e **Adiar**. O **+** abre só uma janelinha por cima da tela inicial para escrever o
+  lembrete, porque o Android não deixa digitar dentro de um widget. O número de cartões se ajusta
+  ao tamanho do widget.
+- **Configurações** (botão ⚙ ao lado de "+ Novo"): tema (sistema, claro ou escuro), cor (roxo,
+  azul, verde, rosa, laranja ou grafite), idioma (português, inglês ou espanhol), tempo do adiar
+  (10 min, 30 min, 1 h ou 3 h) e fundo do widget (sólido ou translúcido).
+- **App**: os mesmos cartões. Arrastar → conclui, arrastar ← adia, tocar abre o cartão,
   segurar e puxar ↓ mostra o cartão de trás. Cada ação tem **Desfazer**.
-- **Avisos na hora marcada, mesmo com o app fechado**, com os botões *Feito* e *+10 min*.
+- **Avisos na hora marcada, mesmo com o app fechado**, com os botões *Feito* e *+tempo de adiar*.
   Depois que o celular reinicia, os alarmes voltam a ser agendados.
 - Repetição diária, semanal ou mensal. Os dados ficam salvos no próprio celular.
 
