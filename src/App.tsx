@@ -366,7 +366,7 @@ export default function App() {
         {deckItems.length > 0 && (
           <>
             <p className="swipe-hint">
-              Arraste <strong>→</strong> para concluir · <strong>←</strong> para adiar 1h · toque para abrir
+              Arraste <strong>→</strong> para concluir · <strong>←</strong> para adiar 1h · toque para abrir · segure e puxe <strong>↓</strong> para ver o de trás
             </p>
             <Deck
               items={deckItems}
