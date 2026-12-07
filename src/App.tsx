@@ -315,6 +315,7 @@ export default function App() {
             {pendingCount === 0 ? 'Nada pendente 🎉' : `${pendingCount} pendente${pendingCount > 1 ? 's' : ''}`}
           </p>
         </div>
+        <div className="head-actions">
         {permission !== 'unsupported' && (
           <button
             className={`bell ${permission}`}
@@ -330,6 +331,10 @@ export default function App() {
             <span>{permission === 'granted' ? 'Avisos ligados' : permission === 'denied' ? 'Avisos bloqueados' : 'Ativar avisos'}</span>
           </button>
         )}
+          <button className="add" onClick={() => setForm({ ...emptyForm })} aria-label="Novo lembrete">
+            <Plus size={20} /> <span>Novo</span>
+          </button>
+        </div>
       </header>
 
       {alerts.length > 0 && (
@@ -355,7 +360,7 @@ export default function App() {
           <div className="empty">
             <Bell size={40} />
             <p>Nenhum lembrete ainda.</p>
-            <p className="hint">Toque em <strong>+</strong> para criar o primeiro.</p>
+            <p className="hint">Toque em <strong>+ Novo</strong>, lá em cima, para criar o primeiro.</p>
           </div>
         )}
         {deckItems.length > 0 && (
@@ -393,10 +398,6 @@ export default function App() {
           <button onClick={() => { setReminders(toast.undo); setToast(null) }}>Desfazer</button>
         </div>
       )}
-
-      <button className="fab" onClick={() => setForm({ ...emptyForm })} aria-label="Novo lembrete">
-        <Plus size={28} />
-      </button>
 
       {form && (
         <div className="overlay" onClick={() => setForm(null)}>
