@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
@@ -61,6 +60,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -92,7 +92,9 @@ fun Deck(
     onDone: (String) -> Unit,
     onSnooze: (String) -> Unit,
     onEdit: (String) -> Unit,
-    onDelete: (String) -> Unit,
+    onToggleStep: (String, String) -> Unit,
+    onStartTimer: (String) -> Unit,
+    timerFor: String?,
 ) {
     val density = LocalDensity.current
     val peekPx = with(density) { PEEK.roundToPx() }
@@ -137,7 +139,9 @@ fun Deck(
                     onDone = { onDone(r.id) },
                     onSnooze = { onSnooze(r.id) },
                     onEdit = { onEdit(r.id) },
-                    onDelete = { onDelete(r.id) },
+                    onToggleStep = { stepId -> onToggleStep(r.id, stepId) },
+                    onStartTimer = { onStartTimer(r.id) },
+                    timerRunning = timerFor == r.id,
                     onHold = { pull = i to 0f },
                     onPull = { dy -> pull = i to dy },
                     onRelease = {
@@ -163,7 +167,9 @@ private fun SwipeCard(
     onDone: () -> Unit,
     onSnooze: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit,
+    onToggleStep: (String) -> Unit,
+    onStartTimer: () -> Unit,
+    timerRunning: Boolean,
     onHold: () -> Unit,
     onPull: (Float) -> Unit,
     onRelease: () -> Unit,
@@ -291,6 +297,10 @@ private fun SwipeCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                if (!open && r.steps.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    Pill("${r.stepsDone}/${r.steps.size}")
+                }
                 if (!open && r.due != null) {
                     Spacer(Modifier.width(10.dp))
                     Text(
@@ -320,6 +330,38 @@ private fun SwipeCard(
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
                 if (r.notes.isNotBlank()) Text(r.notes, color = Color(0xEBFFFFFF), fontSize = 15.sp)
+                if (r.steps.isNotEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0x1F000000)).padding(vertical = 4.dp),
+                    ) {
+                        val next = r.nextStep?.id
+                        r.steps.forEach { st ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onToggleStep(st.id) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    Modifier.size(22.dp).clip(RoundedCornerShape(50))
+                                        .then(
+                                            if (st.done) Modifier.background(Color.White)
+                                            else Modifier.border(2.dp, Color(0xCCFFFFFF), RoundedCornerShape(50))
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (st.done) Icon(Icons.Filled.Check, null, tint = Color(c2), modifier = Modifier.size(15.dp))
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    st.text,
+                                    color = if (st.done) Color(0x99FFFFFF) else Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = if (st.id == next) FontWeight.SemiBold else FontWeight.Normal,
+                                    textDecoration = if (st.done) TextDecoration.LineThrough else null,
+                                )
+                            }
+                        }
+                    }
+                }
                 if (r.due != null || r.repeat != Repeat.NONE) {
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         r.due?.let { Meta(Icons.Filled.DateRange, formatDue(it, now, s)) }
@@ -330,8 +372,8 @@ private fun SwipeCard(
                     Modifier.fillMaxWidth().padding(top = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    CardButton(if (timerRunning) "⏱" else "⏱ 5 min", null, solid = false, onClick = onStartTimer)
                     CardButton(s.edit, Icons.Filled.Edit, solid = false, onClick = onEdit)
-                    CardButton(s.delete, Icons.Filled.Delete, solid = false, onClick = onDelete)
                     Spacer(Modifier.weight(1f))
                     CardButton(s.done, Icons.Filled.Check, solid = true, onClick = onDone)
                 }
@@ -350,7 +392,15 @@ private fun Meta(icon: ImageVector, text: String) {
 }
 
 @Composable
-private fun CardButton(label: String, icon: ImageVector, solid: Boolean, onClick: () -> Unit) {
+private fun Pill(text: String) {
+    Text(
+        text, color = Color.White, fontSize = 12.sp, maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0x33FFFFFF)).padding(horizontal = 9.dp, vertical = 3.dp),
+    )
+}
+
+@Composable
+private fun CardButton(label: String, icon: ImageVector?, solid: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Row(
         Modifier
@@ -365,8 +415,10 @@ private fun CardButton(label: String, icon: ImageVector, solid: Boolean, onClick
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val c = if (solid) Color(0xFF111111) else Color.White
-        Icon(icon, null, tint = c, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(6.dp))
+        if (icon != null) {
+            Icon(icon, null, tint = c, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(6.dp))
+        }
         Text(label, color = c, fontSize = 14.sp, fontWeight = if (solid) FontWeight.SemiBold else FontWeight.Normal)
     }
 }

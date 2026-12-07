@@ -14,6 +14,8 @@ enum class Accent(val color: Long) {
 }
 
 val SNOOZE_OPTIONS = listOf(10, 30, 60, 180)
+val NAG_OPTIONS = listOf(2, 5, 10, 15)
+val PRE_ALERT_OPTIONS = listOf(0, 5, 15, 30, 60)
 
 data class Prefs(
     val theme: ThemeMode = ThemeMode.SYSTEM,
@@ -21,6 +23,10 @@ data class Prefs(
     val lang: Lang = defaultLang(),
     val snoozeMin: Int = 60,
     val widgetBg: WidgetBg = WidgetBg.SOLID,
+    /** De quantos em quantos minutos o aviso insistente volta. */
+    val nagMin: Int = 5,
+    /** Modo foco: o widget mostra só a próxima coisa a fazer. */
+    val focusMode: Boolean = false,
 )
 
 private fun defaultLang(): Lang = when (Locale.getDefault().language) {
@@ -57,6 +63,8 @@ object SettingsStore {
             .putString("lang", new.lang.name)
             .putInt("snooze", new.snoozeMin)
             .putString("widgetBg", new.widgetBg.name)
+            .putInt("nag", new.nagMin)
+            .putBoolean("focus", new.focusMode)
             .apply()
         Store.refreshWidget(app)
     }
@@ -72,6 +80,8 @@ object SettingsStore {
             lang = enumOr(p.getString("lang", null), d.lang),
             snoozeMin = p.getInt("snooze", d.snoozeMin),
             widgetBg = enumOr(p.getString("widgetBg", null), d.widgetBg),
+            nagMin = p.getInt("nag", d.nagMin),
+            focusMode = p.getBoolean("focus", d.focusMode),
         )
         loaded = true
     }

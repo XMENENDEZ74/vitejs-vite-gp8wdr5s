@@ -1,5 +1,29 @@
 package app.lembretes.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.res.painterResource
+import app.lembretes.R
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import app.lembretes.PRE_ALERT_OPTIONS
+import app.lembretes.Step
+import app.lembretes.VoiceParser
+import app.lembretes.nextAt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -61,12 +85,48 @@ import kotlinx.coroutines.delay
 /** Painel para criar ou editar um lembrete. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun EditorSheet(initial: Reminder, isNew: Boolean, onDismiss: () -> Unit, onSave: (Reminder) -> Unit) {
+fun EditorSheet(
+    initial: Reminder,
+    isNew: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (Reminder) -> Unit,
+    onSaveThought: ((String) -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+    startWithVoice: Boolean = false,
+) {
     val s = LocalStr.current
+    val prefs = LocalPrefs.current
+    val ctx = LocalContext.current
     var title by remember { mutableStateOf(initial.title) }
     var notes by remember { mutableStateOf(initial.notes) }
     var due by remember { mutableStateOf(initial.due) }
     var repeat by remember { mutableStateOf(initial.repeat) }
+    var routine by remember { mutableStateOf(initial.routine) }
+    var nag by remember { mutableStateOf(initial.nag) }
+    var preAlert by remember { mutableIntStateOf(initial.preAlert) }
+    val steps = remember { mutableStateListOf<Step>().apply { addAll(initial.steps) } }
+
+    // 🎤 fala → título e, se disser, data e hora
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val text = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!text.isNullOrBlank()) {
+            val parsed = VoiceParser.parse(text, System.currentTimeMillis(), prefs.lang)
+            title = parsed.title
+            parsed.due?.let { due = it }
+        }
+    }
+    fun listen() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, s.locale.toLanguageTag())
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, s.speakNow)
+        try {
+            voice.launch(intent)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(ctx, s.voiceUnavailable, Toast.LENGTH_LONG).show()
+        }
+    }
+    LaunchedEffect(Unit) { if (startWithVoice) listen() }
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     val now = remember { System.currentTimeMillis() }
@@ -87,11 +147,45 @@ fun EditorSheet(initial: Reminder, isNew: Boolean, onDismiss: () -> Unit, onSave
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(if (isNew) s.newReminder else s.editReminder, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !routine, onClick = { routine = false }, label = { Text(s.typeReminder) })
+                FilterChip(
+                    selected = routine,
+                    onClick = {
+                        routine = true
+                        if (due == null) due = nextAt(now, 7, 0)
+                        if (repeat == Repeat.NONE) repeat = Repeat.DAILY
+                    },
+                    label = { Text(s.typeRoutine) },
+                )
+            }
+            if (routine && steps.isEmpty()) {
+                // modelos prontos de rotina
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        Triple(s.morning, s.routineMorningTitle, s.morningSteps to 7),
+                        Triple(s.night, s.routineNightTitle, s.nightSteps to 21),
+                    ).forEach { (label, name, pair) ->
+                        AssistChip(
+                            onClick = {
+                                if (title.isBlank()) title = name
+                                steps.clear(); steps.addAll(pair.first.map { Step(text = it) })
+                                due = nextAt(now, pair.second, 0)
+                                repeat = Repeat.DAILY
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+            }
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                placeholder = { Text(s.titlePlaceholder) },
+                placeholder = { Text(if (routine) s.routinePlaceholder else s.titlePlaceholder) },
                 singleLine = true,
+                trailingIcon = {
+                    IconButton(onClick = { listen() }) { Icon(painterResource(R.drawable.ic_mic), s.voice, tint = MaterialTheme.colorScheme.primary) }
+                },
                 textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
@@ -102,6 +196,26 @@ fun EditorSheet(initial: Reminder, isNew: Boolean, onDismiss: () -> Unit, onSave
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            SectionLabel(s.stepsLabel)
+            steps.forEachIndexed { i, st ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${i + 1}.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(24.dp))
+                    OutlinedTextField(
+                        value = st.text,
+                        onValueChange = { steps[i] = st.copy(text = it) },
+                        placeholder = { Text(s.stepPlaceholder) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { steps.removeAt(i) }) { Icon(Icons.Filled.Close, s.delete) }
+                }
+            }
+            TextButton(onClick = { steps.add(Step(text = "")) }) {
+                Icon(Icons.Filled.Add, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(s.addStep)
+            }
 
             SectionLabel(s.whenLabel)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -132,6 +246,26 @@ fun EditorSheet(initial: Reminder, isNew: Boolean, onDismiss: () -> Unit, onSave
                         FilterChip(selected = repeat == opt, onClick = { repeat = opt }, label = { Text(s.repeat(opt)) })
                     }
                 }
+                SectionLabel(s.preLabel)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PRE_ALERT_OPTIONS.forEach { m ->
+                        FilterChip(
+                            selected = preAlert == m,
+                            onClick = { preAlert = m },
+                            label = { Text(if (m == 0) s.preNone else s.duration(m)) },
+                        )
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { nag = !nag }.padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(s.nagLabel, fontWeight = FontWeight.Medium)
+                        Text(s.nagHint, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = nag, onCheckedChange = { nag = it })
+                }
             }
 
             Button(
@@ -142,6 +276,10 @@ fun EditorSheet(initial: Reminder, isNew: Boolean, onDismiss: () -> Unit, onSave
                             notes = notes.trim(),
                             due = due,
                             repeat = if (due == null) Repeat.NONE else repeat,
+                            steps = steps.filter { it.text.isNotBlank() }.map { it.copy(text = it.text.trim()) },
+                            nag = nag && due != null,
+                            preAlert = if (due == null) 0 else preAlert,
+                            routine = routine && due != null,
                         )
                     )
                 },
@@ -150,11 +288,23 @@ fun EditorSheet(initial: Reminder, isNew: Boolean, onDismiss: () -> Unit, onSave
             ) {
                 Text(if (isNew) s.create else s.save, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             }
+            if (isNew && onSaveThought != null) {
+                TextButton(
+                    onClick = { onSaveThought(title.trim()) },
+                    enabled = title.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("🧠 ${s.saveToInbox}") }
+            }
+            if (!isNew && onDelete != null) {
+                TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+                    Text(s.deleteReminder, color = MaterialTheme.colorScheme.error)
+                }
+            }
         }
     }
 
     LaunchedEffect(Unit) {
-        if (isNew) {
+        if (isNew && !startWithVoice) {
             delay(350)
             runCatching { focus.requestFocus() }
         }

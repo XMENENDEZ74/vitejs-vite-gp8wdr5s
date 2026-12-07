@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -80,7 +82,11 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.lembretes.FocusTimer
+import app.lembretes.FocusTimers
 import app.lembretes.Notifier
+import app.lembretes.Thought
+import app.lembretes.toggleStep
 import app.lembretes.Reminder
 import app.lembretes.Repeat
 import app.lembretes.Store
@@ -100,6 +106,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+enum class Screen { MAIN, SETTINGS, INBOX }
+
 @Composable
 fun ReminderApp(focus: String?, onFocusConsumed: () -> Unit) {
     val ctx = LocalContext.current
@@ -117,14 +125,17 @@ fun ReminderApp(focus: String?, onFocusConsumed: () -> Unit) {
     var editing by remember { mutableStateOf<Reminder?>(null) } // id vazio = novo lembrete
     var openId by remember { mutableStateOf<String?>(null) }
     var showDone by rememberSaveable { mutableStateOf(false) }
-    var inSettings by rememberSaveable { mutableStateOf(false) }
+    var screen by rememberSaveable { mutableStateOf(Screen.MAIN) }
+    var fromThought by remember { mutableStateOf<String?>(null) } // pensamento que está virando lembrete
+    val inbox by Store.inbox(ctx).collectAsState()
+    val timer by Store.timer(ctx).collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(focus) {
         if (focus != null) {
             openId = focus
-            inSettings = false
+            screen = Screen.MAIN
             onFocusConsumed()
         }
     }
@@ -153,9 +164,21 @@ fun ReminderApp(focus: String?, onFocusConsumed: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { pad ->
-        if (inSettings) {
-            BackHandler { inSettings = false }
-            Box(Modifier.fillMaxSize().padding(pad)) { SettingsScreen(onBack = { inSettings = false }) }
+        if (screen != Screen.MAIN) {
+            BackHandler { screen = Screen.MAIN }
+            Box(Modifier.fillMaxSize().padding(pad)) {
+                when (screen) {
+                    Screen.SETTINGS -> SettingsScreen(onBack = { screen = Screen.MAIN })
+                    Screen.INBOX -> InboxScreen(
+                        onBack = { screen = Screen.MAIN },
+                        onMakeReminder = { t ->
+                            fromThought = t.id
+                            editing = Reminder(id = "", title = t.text)
+                        },
+                    )
+                    Screen.MAIN -> {}
+                }
+            }
             return@Scaffold
         }
         Column(
@@ -176,9 +199,17 @@ fun ReminderApp(focus: String?, onFocusConsumed: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                BadgedBox(badge = { if (inbox.isNotEmpty()) Badge { Text("${inbox.size}") } }) {
+                    IconButton(
+                        onClick = { screen = Screen.INBOX },
+                        modifier = Modifier.size(44.dp).clip(CircleShape)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                    ) { Text("🧠", fontSize = 20.sp) }
+                }
+                Spacer(Modifier.width(8.dp))
                 IconButton(
-                    onClick = { inSettings = true },
-                    modifier = Modifier.size(46.dp).clip(CircleShape)
+                    onClick = { screen = Screen.SETTINGS },
+                    modifier = Modifier.size(44.dp).clip(CircleShape)
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
                 ) {
                     Icon(Icons.Filled.Settings, s.settings)
@@ -187,13 +218,15 @@ fun ReminderApp(focus: String?, onFocusConsumed: () -> Unit) {
                 Button(
                     onClick = { editing = Reminder(id = "", title = "") },
                     contentPadding = PaddingValues(start = 14.dp, end = 18.dp),
-                    modifier = Modifier.height(46.dp),
+                    modifier = Modifier.height(44.dp),
                 ) {
                     Icon(Icons.Filled.Add, null)
                     Spacer(Modifier.width(6.dp))
                     Text(s.newBtn, fontWeight = FontWeight.SemiBold)
                 }
             }
+
+            timer?.let { t -> TimerBanner(t) }
 
             if (deck.isEmpty() && done.isEmpty()) EmptyState()
 
@@ -215,7 +248,12 @@ fun ReminderApp(focus: String?, onFocusConsumed: () -> Unit) {
                         act(s.snoozedMsg(s.duration(prefs.snoozeMin))) { it.snooze(id, prefs.snoozeMin) }
                     },
                     onEdit = { id -> editing = all.find { it.id == id } },
-                    onDelete = { id -> Notifier.cancel(ctx, id); act(s.deletedMsg) { l -> l.filterNot { it.id == id } } },
+                    onToggleStep = { id, stepId -> Store.update(ctx) { it.toggleStep(id, stepId) } },
+                    onStartTimer = { id ->
+                        if (timer?.reminderId == id) FocusTimers.stop(ctx)
+                        else all.find { it.id == id }?.let { FocusTimers.start(ctx, it) }
+                    },
+                    timerFor = timer?.reminderId,
                 )
             }
 
@@ -271,17 +309,68 @@ fun ReminderApp(focus: String?, onFocusConsumed: () -> Unit) {
         EditorSheet(
             initial = r,
             isNew = r.id.isEmpty(),
-            onDismiss = { editing = null },
+            onDismiss = { editing = null; fromThought = null },
             onSave = { saved ->
                 editing = null
                 if (r.id.isEmpty()) {
                     val created = saved.copy(id = UUID.randomUUID().toString(), createdAt = System.currentTimeMillis())
                     Store.update(ctx) { it + created }
+                    openId = created.id
                 } else {
                     Store.update(ctx) { l -> l.map { if (it.id == saved.id) saved else it } }
                 }
+                fromThought?.let { tid -> Store.updateInbox(ctx) { l -> l.filterNot { it.id == tid } } }
+                fromThought = null
+                if (screen == Screen.INBOX && r.id.isEmpty()) screen = Screen.MAIN
+            },
+            onSaveThought = if (fromThought == null) { text ->
+                editing = null
+                Store.updateInbox(ctx) { it + Thought(text = text) }
+                scope.launch { snackbar.showSnackbar(s.savedToInbox) }
+            } else null,
+            onDelete = if (r.id.isEmpty()) null else {
+                {
+                    editing = null
+                    Notifier.cancel(ctx, r.id)
+                    act(s.deletedMsg) { l -> l.filterNot { it.id == r.id } }
+                }
             },
         )
+    }
+}
+
+/** Faixa com a contagem regressiva do "só 5 minutos". */
+@Composable
+private fun TimerBanner(t: FocusTimer) {
+    val ctx = LocalContext.current
+    val s = LocalStr.current
+    var left by remember(t) { mutableLongStateOf(t.endsAt - System.currentTimeMillis()) }
+    LaunchedEffect(t) {
+        while (left > 0) {
+            delay(1000)
+            left = t.endsAt - System.currentTimeMillis()
+        }
+    }
+    val secs = (left / 1000).coerceAtLeast(0)
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "%d:%02d".format(secs / 60, secs % 60),
+                fontSize = 28.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary,
+            )
+            Spacer(Modifier.width(14.dp))
+            Text(
+                t.title, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onPrimary,
+            )
+            TextButton(onClick = { FocusTimers.stop(ctx) }) {
+                Text(s.stop, color = MaterialTheme.colorScheme.onPrimary)
+            }
+        }
     }
 }
 

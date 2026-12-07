@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.lembretes.Accent
 import app.lembretes.Lang
+import app.lembretes.NAG_OPTIONS
 import app.lembretes.SNOOZE_OPTIONS
 import app.lembretes.SettingsStore
 import app.lembretes.ThemeMode
@@ -134,9 +136,31 @@ fun SettingsScreen(onBack: () -> Unit) {
                     )
                 }
             }
+            SectionLabel(s.nagEvery)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NAG_OPTIONS.forEach { m ->
+                    FilterChip(
+                        selected = p.nagMin == m,
+                        onClick = { SettingsStore.update(ctx) { it.copy(nagMin = m) } },
+                        label = { Text(s.duration(m)) },
+                    )
+                }
+            }
         }
 
         Group(s.widget) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .clickable { SettingsStore.update(ctx) { it.copy(focusMode = !it.focusMode) } }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("🎯 ${s.focusMode}", fontWeight = FontWeight.Medium)
+                    Text(s.focusModeHint, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = p.focusMode, onCheckedChange = { v -> SettingsStore.update(ctx) { it.copy(focusMode = v) } })
+            }
             SectionLabel(s.widgetBackground)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WidgetBg.entries.forEach { b ->
@@ -150,7 +174,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         }
 
         Text(
-            "${s.appName} 1.1",
+            "${s.appName} 1.2",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),

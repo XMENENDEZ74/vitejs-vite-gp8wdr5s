@@ -19,6 +19,19 @@ cartões sobrepostos, com o título de cada um sempre à mostra.
   Depois que o celular reinicia, os alarmes voltam a ser agendados.
 - Repetição diária, semanal ou mensal. Os dados ficam salvos no próprio celular.
 
+### Funções para TDAH (versão 1.2)
+
+- **Falar em vez de digitar 🎤**: o microfone fica no campo do título e no widget. Frases como
+  "pagar a conta amanhã às 18h" já preenchem o dia e a hora.
+- **Despejo mental 🧠**: um lugar para soltar ideias sem data nem organização. Depois, cada uma
+  pode **virar lembrete**.
+- **Aviso insistente**: o aviso se repete a cada X minutos até você marcar como feito ou adiar.
+  Também dá para pedir um **aviso antes** (5, 15, 30 ou 60 min).
+- **Passos + "Só 5 minutos" ⏱**: divide uma tarefa em passos pequenos, e o widget mostra só o
+  próximo. O cronômetro de 5 minutos fica na notificação e no widget.
+- **Modo foco 🎯** (Configurações → Widget): o widget mostra só a próxima coisa.
+- **Rotinas da manhã e da noite**: lembretes diários com uma lista de passos que reinicia todo dia.
+
 ## Instalar no celular (sem computador)
 
 1. Abra o arquivo `Lembretes.apk` no celular.

@@ -72,3 +72,25 @@ class ModelTest {
         assertEquals(base, withDate(now + 3 * 24 * hour, localDateAsUtc(base)))
     }
 }
+
+class StepsTest {
+    @Test fun lastStepCompletesReminder() {
+        val r = Reminder(id = "r", title = "Quarto", steps = listOf(Step("a", "roupas"), Step("b", "cama")))
+        var list = listOf(r).doNextStep("r")
+        assertEquals("b", list.single().nextStep?.id)
+        list = list.doNextStep("r")
+        assertTrue(list.single().done)
+    }
+
+    @Test fun routineResetsStepsForNextDay() {
+        val due = System.currentTimeMillis() - 3_600_000L
+        val r = Reminder(
+            id = "m", title = "Manhã", due = due, repeat = Repeat.DAILY, routine = true,
+            steps = listOf(Step("a", "remédio", done = true), Step("b", "dentes")),
+        )
+        val next = listOf(r).toggleStep("m", "b").single()
+        assertTrue(!next.done)
+        assertTrue(next.steps.none { it.done })
+        assertTrue(next.due!! > System.currentTimeMillis())
+    }
+}
