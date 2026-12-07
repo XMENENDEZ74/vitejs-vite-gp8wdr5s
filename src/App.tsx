@@ -3,6 +3,7 @@ import {
   Bell, BellOff, BellRing, Check, Clock, Pencil, Plus, Repeat, Trash2, X, RotateCcw,
 } from 'lucide-react'
 import './App.css'
+import Deck, { type DeckItem, type Tone } from './Deck'
 
 type RepeatKind = 'none' | 'daily' | 'weekly' | 'monthly'
 
@@ -130,6 +131,7 @@ export default function App() {
   const [form, setForm] = useState<FormState | null>(null)
   const [alerts, setAlerts] = useState<Reminder[]>([])
   const [showDone, setShowDone] = useState(false)
+  const [toast, setToast] = useState<{ text: string; undo: Reminder[] } | null>(null)
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>(
     'Notification' in window ? Notification.permission : 'unsupported',
   )
@@ -166,6 +168,36 @@ export default function App() {
       done: reminders.filter((r) => r.done).sort((a, b) => b.createdAt - a.createdAt),
     }
   }, [reminders, now])
+
+  useEffect(() => {
+    if (!toast) return
+    const id = setTimeout(() => setToast(null), 5000)
+    return () => clearTimeout(id)
+  }, [toast])
+
+  // ordem da pilha: os mais distantes ficam no fundo, o mais urgente fica por cima (último)
+  const deckItems: DeckItem[] = useMemo(() => {
+    const tag = (rs: Reminder[], tone: Tone) =>
+      rs.map((r) => ({
+        id: r.id,
+        title: r.title,
+        notes: r.notes,
+        when: r.due != null ? formatDue(r.due, now) : null,
+        repeatLabel: r.repeat !== 'none' ? REPEAT_LABEL[r.repeat] : null,
+        tone,
+      }))
+    return [
+      ...tag(groups.noDate, 'nodate'),
+      ...tag([...groups.upcoming].reverse(), 'upcoming'),
+      ...tag([...groups.today].reverse(), 'today'),
+      ...tag([...groups.overdue].reverse(), 'overdue'),
+    ]
+  }, [groups, now])
+
+  function withUndo(text: string, change: () => void) {
+    setToast({ text, undo: reminders })
+    change()
+  }
 
   const pendingCount = reminders.filter((r) => !r.done).length
 
@@ -274,14 +306,6 @@ export default function App() {
     </li>
   )
 
-  const section = (title: string, items: Reminder[], overdue = false) =>
-    items.length > 0 && (
-      <section>
-        <h2 className={overdue ? 'red' : ''}>{title} <span className="count">{items.length}</span></h2>
-        <ul>{items.map((r) => renderItem(r, overdue))}</ul>
-      </section>
-    )
-
   return (
     <div className="app">
       <header>
@@ -334,10 +358,20 @@ export default function App() {
             <p className="hint">Toque em <strong>+</strong> para criar o primeiro.</p>
           </div>
         )}
-        {section('Atrasados', groups.overdue, true)}
-        {section('Hoje', groups.today)}
-        {section('Próximos', groups.upcoming)}
-        {section('Sem data', groups.noDate)}
+        {deckItems.length > 0 && (
+          <>
+            <p className="swipe-hint">
+              Arraste <strong>→</strong> para concluir · <strong>←</strong> para adiar 1h · toque para abrir
+            </p>
+            <Deck
+              items={deckItems}
+              onDone={(id) => withUndo('Concluído', () => complete(id))}
+              onSnooze={(id) => withUndo('Adiado 1 hora', () => snooze(id, 60))}
+              onEdit={(id) => { const r = reminders.find((x) => x.id === id); if (r) edit(r) }}
+              onDelete={(id) => withUndo('Apagado', () => remove(id))}
+            />
+          </>
+        )}
         {groups.done.length > 0 && (
           <section>
             <div className="done-header">
@@ -352,6 +386,13 @@ export default function App() {
           </section>
         )}
       </main>
+
+      {toast && (
+        <div className="toast" key={toast.text + toast.undo.length}>
+          <span>{toast.text}</span>
+          <button onClick={() => { setReminders(toast.undo); setToast(null) }}>Desfazer</button>
+        </div>
+      )}
 
       <button className="fab" onClick={() => setForm({ ...emptyForm })} aria-label="Novo lembrete">
         <Plus size={28} />
