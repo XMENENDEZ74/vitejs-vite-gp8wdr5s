@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Recordatorios</string>
+    <string name="widget_desc">Tus recordatorios en tarjetas, en la pantalla de inicio</string>
+</resources>
