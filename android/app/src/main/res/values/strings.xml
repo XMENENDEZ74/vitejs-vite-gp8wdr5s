@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Lembretes</string>
+    <string name="widget_desc">Seus lembretes em cartões, direto na tela inicial</string>
+</resources>
