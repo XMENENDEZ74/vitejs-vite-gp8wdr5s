@@ -32,6 +32,11 @@ cartões sobrepostos, com o título de cada um sempre à mostra.
 - **Modo foco 🎯** (Configurações → Widget): o widget mostra só a próxima coisa.
 - **Rotinas da manhã e da noite**: lembretes diários com uma lista de passos que reinicia todo dia.
 
+### Som dos avisos (versão 1.3)
+
+Em ⚙ → **Som dos avisos**: padrão do celular, alarme, um som escolhido ou sem som. Também tem
+**Tocar mesmo no modo vibrar** (usa o volume de alarme) e o botão **🔔 Testar aviso**.
+
 ## Instalar no celular (sem computador)
 
 1. Abra o arquivo `Lembretes.apk` no celular.

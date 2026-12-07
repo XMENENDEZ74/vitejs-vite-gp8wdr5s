@@ -1,5 +1,15 @@
 package app.lembretes.ui
 
+import android.content.Intent
+import android.media.RingtoneManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.remember
+import app.lembretes.Notifier
+import app.lembretes.SoundMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -148,6 +158,73 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
         }
 
+        Group(s.soundSection) {
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+                @Suppress("DEPRECATION")
+                val uri = res.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+                if (uri != null) SettingsStore.update(ctx) { it.copy(sound = SoundMode.CUSTOM, soundUri = uri.toString()) }
+            }
+            val customName = remember(p.soundUri) {
+                p.soundUri.takeIf { it.isNotBlank() }?.let {
+                    runCatching { RingtoneManager.getRingtone(ctx, Uri.parse(it))?.getTitle(ctx) }.getOrNull()
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SoundMode.entries.forEach { m ->
+                    FilterChip(
+                        selected = p.sound == m,
+                        onClick = {
+                            if (m == SoundMode.CUSTOM) {
+                                picker.launch(
+                                    Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                                        .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION or RingtoneManager.TYPE_ALARM)
+                                        .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                                        .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                                        .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, s.soundNames[m.ordinal])
+                                        .putExtra(
+                                            RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
+                                            p.soundUri.takeIf { it.isNotBlank() }?.let(Uri::parse),
+                                        )
+                                )
+                            } else {
+                                SettingsStore.update(ctx) { it.copy(sound = m) }
+                            }
+                        },
+                        label = {
+                            Text(
+                                if (m == SoundMode.CUSTOM && p.sound == m && customName != null) "🎵 $customName"
+                                else s.soundNames[m.ordinal],
+                                maxLines = 1,
+                            )
+                        },
+                    )
+                }
+            }
+            if (p.sound != SoundMode.SILENT) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .clickable { SettingsStore.update(ctx) { it.copy(loudSound = !it.loudSound) } }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("🔊 ${s.loudLabel}", fontWeight = FontWeight.Medium)
+                        Text(s.loudHint, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = p.loudSound, onCheckedChange = { v -> SettingsStore.update(ctx) { it.copy(loudSound = v) } })
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    if (!Notifier.showTest(ctx)) runCatching { ctx.startActivity(Notifier.channelSettingsIntent(ctx)) }
+                }) { Text(s.testSound) }
+                OutlinedButton(onClick = { runCatching { ctx.startActivity(Notifier.channelSettingsIntent(ctx)) } }) {
+                    Text(s.systemSound)
+                }
+            }
+            Text(s.systemSoundHint, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
         Group(s.widget) {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
@@ -174,7 +251,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         }
 
         Text(
-            "${s.appName} 1.2",
+            "${s.appName} 1.3",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),

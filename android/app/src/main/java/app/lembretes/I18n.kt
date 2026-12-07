@@ -117,6 +117,16 @@ class Str(
     val nightSteps: List<String>,
     val routinePlaceholder: String,
     val deleteReminder: String,
+    // som
+    val soundSection: String,
+    val soundNames: List<String>,
+    val loudLabel: String,
+    val loudHint: String,
+    val testSound: String,
+    val testTitle: String,
+    val testBody: String,
+    val systemSound: String,
+    val systemSoundHint: String,
 ) {
     fun repeat(r: Repeat) = repeatNames[r.ordinal]
     fun tone(t: Tone) = toneNames[t.ordinal]
@@ -169,6 +179,10 @@ private val PT = Str(
     morningSteps = listOf("Tomar o remédio", "Escovar os dentes", "Tomar café", "Arrumar a mochila"),
     nightSteps = listOf("Separar a roupa de amanhã", "Colocar o celular para carregar", "Escovar os dentes"),
     routinePlaceholder = "Nome da rotina", deleteReminder = "Apagar lembrete",
+    soundSection = "Som dos avisos", soundNames = listOf("Padrão do celular", "Alarme", "Escolher som…", "Sem som"),
+    loudLabel = "Tocar mesmo no modo vibrar", loudHint = "Usa o volume de alarme para o aviso não passar despercebido",
+    testSound = "🔔 Testar aviso", testTitle = "Teste de som", testBody = "Se você ouviu, está tudo certo 🎉",
+    systemSound = "Ajustes do Android", systemSoundHint = "Se não tocar, veja se o volume de notificação não está zerado ou se o aviso não está como silencioso nos ajustes do Android.",
 )
 
 private val EN = Str(
@@ -217,6 +231,10 @@ private val EN = Str(
     morningSteps = listOf("Take medication", "Brush teeth", "Have breakfast", "Pack the bag"),
     nightSteps = listOf("Pick tomorrow's clothes", "Charge the phone", "Brush teeth"),
     routinePlaceholder = "Routine name", deleteReminder = "Delete reminder",
+    soundSection = "Alert sound", soundNames = listOf("Phone default", "Alarm", "Choose sound…", "No sound"),
+    loudLabel = "Ring even on vibrate", loudHint = "Uses the alarm volume so you don't miss it",
+    testSound = "🔔 Test alert", testTitle = "Sound test", testBody = "If you heard it, all good 🎉",
+    systemSound = "Android settings", systemSoundHint = "If it doesn't ring, check that notification volume isn't at zero and the alert isn't set to silent in Android settings.",
 )
 
 private val ES = Str(
@@ -265,6 +283,10 @@ private val ES = Str(
     morningSteps = listOf("Tomar la medicina", "Cepillarse los dientes", "Desayunar", "Preparar la mochila"),
     nightSteps = listOf("Elegir la ropa de mañana", "Cargar el teléfono", "Cepillarse los dientes"),
     routinePlaceholder = "Nombre de la rutina", deleteReminder = "Eliminar recordatorio",
+    soundSection = "Sonido de los avisos", soundNames = listOf("Predeterminado", "Alarma", "Elegir sonido…", "Sin sonido"),
+    loudLabel = "Sonar incluso en vibración", loudHint = "Usa el volumen de alarma para que no se te pase",
+    testSound = "🔔 Probar aviso", testTitle = "Prueba de sonido", testBody = "Si lo escuchaste, todo bien 🎉",
+    systemSound = "Ajustes de Android", systemSoundHint = "Si no suena, revisa que el volumen de notificaciones no esté en cero y que el aviso no esté en silencio en los ajustes de Android.",
 )
 
 fun strings(lang: Lang): Str = when (lang) {

@@ -8,6 +8,9 @@ import java.util.Locale
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 enum class WidgetBg { SOLID, TRANSLUCENT }
 
+/** Som dos avisos: padrão do celular, som de alarme, um som escolhido ou nenhum. */
+enum class SoundMode { DEFAULT, ALARM, CUSTOM, SILENT }
+
 enum class Accent(val color: Long) {
     PURPLE(0xFF4F46E5), BLUE(0xFF2563EB), GREEN(0xFF059669),
     PINK(0xFFDB2777), ORANGE(0xFFEA580C), GRAPHITE(0xFF1F2937),
@@ -27,6 +30,11 @@ data class Prefs(
     val nagMin: Int = 5,
     /** Modo foco: o widget mostra só a próxima coisa a fazer. */
     val focusMode: Boolean = false,
+    val sound: SoundMode = SoundMode.DEFAULT,
+    /** Som escolhido pelo usuário (quando sound = CUSTOM). */
+    val soundUri: String = "",
+    /** Toca no volume de alarme, então soa mesmo com o celular no modo vibrar. */
+    val loudSound: Boolean = false,
 )
 
 private fun defaultLang(): Lang = when (Locale.getDefault().language) {
@@ -65,6 +73,9 @@ object SettingsStore {
             .putString("widgetBg", new.widgetBg.name)
             .putInt("nag", new.nagMin)
             .putBoolean("focus", new.focusMode)
+            .putString("sound", new.sound.name)
+            .putString("soundUri", new.soundUri)
+            .putBoolean("loud", new.loudSound)
             .apply()
         Store.refreshWidget(app)
     }
@@ -82,6 +93,9 @@ object SettingsStore {
             widgetBg = enumOr(p.getString("widgetBg", null), d.widgetBg),
             nagMin = p.getInt("nag", d.nagMin),
             focusMode = p.getBoolean("focus", d.focusMode),
+            sound = enumOr(p.getString("sound", null), d.sound),
+            soundUri = p.getString("soundUri", null) ?: d.soundUri,
+            loudSound = p.getBoolean("loud", d.loudSound),
         )
         loaded = true
     }

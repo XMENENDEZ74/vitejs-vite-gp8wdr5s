@@ -4,6 +4,9 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
+import android.provider.Settings
+import android.media.RingtoneManager
+import android.media.AudioAttributes
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -104,16 +107,69 @@ object Notifier {
     private const val CHANNEL = "lembretes"
     private const val CHANNEL_FOCUS = "foco"
     private const val TIMER_ID = 0x5F0C05
+    private const val TEST_ID = 0x5E57
 
-    fun ensureChannel(ctx: Context) {
-        val s = strings(SettingsStore.current(ctx).lang)
-        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+    private fun soundUri(p: Prefs): Uri? = when (p.sound) {
+        SoundMode.SILENT -> null
+        SoundMode.ALARM -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        SoundMode.CUSTOM -> p.soundUri.takeIf { it.isNotBlank() }?.let(Uri::parse)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        SoundMode.DEFAULT -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+    }
+
+    /**
+     * O Android não deixa mudar o som de um canal depois de criado, então cada combinação
+     * de som tem o seu canal, e os canais antigos são apagados.
+     */
+    fun channelId(p: Prefs) = "lembretes_" + Integer.toHexString("${p.sound}|${p.loudSound}|${p.soundUri}".hashCode())
+
+    fun ensureChannel(ctx: Context): String {
+        val prefs = SettingsStore.current(ctx)
+        val s = strings(prefs.lang)
+        val id = channelId(prefs)
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return id
+        nm.notificationChannels
+            .filter { it.id.startsWith(CHANNEL) && it.id != id }
+            .forEach { nm.deleteNotificationChannel(it.id) }
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, s.channelName, NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) }
+            NotificationChannel(id, s.channelName, NotificationManager.IMPORTANCE_HIGH).apply {
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 400, 200, 400)
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(if (prefs.loudSound) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                setSound(soundUri(prefs), attrs)
+            }
         )
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_FOCUS, s.focusChannel, NotificationManager.IMPORTANCE_LOW)
         )
+        return id
+    }
+
+    /** Abre a tela do Android com os ajustes deste canal (volume, silencioso etc.). */
+    fun channelSettingsIntent(ctx: Context): Intent =
+        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+            .putExtra(Settings.EXTRA_CHANNEL_ID, ensureChannel(ctx))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** Mostra uma notificação de teste com o som escolhido. Devolve false se não há permissão. */
+    fun showTest(ctx: Context): Boolean {
+        if (!allowed(ctx)) return false
+        val channel = ensureChannel(ctx)
+        val prefs = SettingsStore.current(ctx)
+        val s = strings(prefs.lang)
+        val n = base(ctx, channel, prefs)
+            .setContentTitle(s.testTitle)
+            .setContentText(s.testBody)
+            .setAutoCancel(true)
+            .setTimeoutAfter(15_000L)
+            .build()
+        ctx.getSystemService(NotificationManager::class.java)?.notify(TEST_ID, n)
+        return true
     }
 
     private fun allowed(ctx: Context) = Build.VERSION.SDK_INT < 33 ||
@@ -149,7 +205,7 @@ object Notifier {
     /** Aviso na hora (e a cada repetição do modo insistente). */
     fun show(ctx: Context, r: Reminder) {
         if (!allowed(ctx)) return
-        ensureChannel(ctx)
+        val channel = ensureChannel(ctx)
         val prefs = SettingsStore.current(ctx)
         val s = strings(prefs.lang)
         val body = listOfNotNull(
@@ -157,7 +213,7 @@ object Notifier {
             r.notes.takeIf { it.isNotBlank() },
         ).joinToString("\n").ifBlank { s.notifDefault }
         val step = r.nextStep
-        val n = base(ctx, CHANNEL, prefs)
+        val n = base(ctx, channel, prefs)
             .setContentTitle(r.title)
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
@@ -177,12 +233,12 @@ object Notifier {
     /** Aviso antecipado ("Daqui a 15 min: ..."). */
     fun showPre(ctx: Context, r: Reminder) {
         if (!allowed(ctx)) return
-        ensureChannel(ctx)
+        val channel = ensureChannel(ctx)
         val prefs = SettingsStore.current(ctx)
         val s = strings(prefs.lang)
         val due = r.due ?: return
         val left = ((due - System.currentTimeMillis()) / 60_000L).coerceAtLeast(1).toInt()
-        val n = base(ctx, CHANNEL, prefs)
+        val n = base(ctx, channel, prefs)
             .setContentTitle(s.preNotif(s.duration(left), r.title))
             .setContentText(formatTime(due, s))
             .setCategory(Notification.CATEGORY_REMINDER)
@@ -217,10 +273,10 @@ object Notifier {
 
     fun showTimerEnd(ctx: Context, t: FocusTimer) {
         if (!allowed(ctx)) return
-        ensureChannel(ctx)
+        val channel = ensureChannel(ctx)
         val prefs = SettingsStore.current(ctx)
         val s = strings(prefs.lang)
-        val n = base(ctx, CHANNEL, prefs)
+        val n = base(ctx, channel, prefs)
             .setContentTitle(s.timerEndTitle)
             .setContentText(s.timerEndBody(t.title))
             .setStyle(Notification.BigTextStyle().bigText(s.timerEndBody(t.title)))
@@ -230,7 +286,9 @@ object Notifier {
             .addAction(action(ctx, s.more5, ACTION_TIMER_MORE, "timer"))
             .addAction(action(ctx, s.stop, ACTION_TIMER_STOP, "timer"))
             .build()
-        ctx.getSystemService(NotificationManager::class.java)?.notify(TIMER_ID, n)
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+        nm.cancel(TIMER_ID)
+        nm.notify(TIMER_ID, n)
     }
 
     fun cancel(ctx: Context, id: String) {
